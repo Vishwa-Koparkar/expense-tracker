@@ -2,17 +2,21 @@ import React, { useState } from "react";
 import { useExpenses } from "../context/ExpenseContext";
 import { formatCurrency, formatDate, CATEGORY_COLORS } from "../utils/constants";
 import ExpenseForm from "./ExpenseForm";
+import Modal from "./Modal";
+import ErrorBanner from "./ErrorBanner";
 
 export default function ExpenseList() {
-  const { expenses, loading, error, deleteExpense, fetchStats, filters } = useExpenses();
+  const { expenses, loading, error, filters, deleteExpense } = useExpenses();
   const [editExpense, setEditExpense] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this expense?")) return;
     setDeletingId(id);
-    await deleteExpense(id);
-    fetchStats(filters);
+    setDeleteError("");
+    const result = await deleteExpense(id);
+    if (!result.success) setDeleteError(result.message);
     setDeletingId(null);
   };
 
@@ -25,37 +29,37 @@ export default function ExpenseList() {
     );
   }
 
-  if (error) {
-    return (
-      <div className="text-center py-12 text-red-500 text-sm font-sans">
-        Error: {error}
-      </div>
-    );
-  }
+  // The page shows the error banner
+  if (error) return null;
 
   if (expenses.length === 0) {
+    const isFiltered =
+      filters.category !== "All" || filters.startDate || filters.endDate;
     return (
       <div className="text-center py-20">
-        <p className="font-serif text-2xl text-ink-light mb-2">No expenses yet</p>
-        <p className="text-sm text-ink-light font-sans">Add your first entry to get started.</p>
+        <p className="font-serif text-2xl text-ink-light mb-2">
+          {isFiltered ? "No matching expenses" : "No expenses yet"}
+        </p>
+        <p className="text-sm text-ink-light font-sans">
+          {isFiltered ? "Try changing or clearing the filters." : "Add your first entry to get started."}
+        </p>
       </div>
     );
   }
 
   return (
     <>
-      {/* Edit modal overlay */}
+      {/* Edit window */}
       {editExpense && (
-        <div className="fixed inset-0 bg-ink-dark bg-opacity-30 z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg">
-            <ExpenseForm
-              editExpense={editExpense}
-              onClose={() => setEditExpense(null)}
-              onSuccess={() => setEditExpense(null)}
-            />
-          </div>
-        </div>
+        <Modal label="Edit expense" onClose={() => setEditExpense(null)}>
+          <ExpenseForm
+            editExpense={editExpense}
+            onClose={() => setEditExpense(null)}
+          />
+        </Modal>
       )}
+
+      {deleteError && <ErrorBanner message={deleteError} />}
 
       <div className="space-y-2">
         {expenses.map((expense) => {
@@ -63,7 +67,7 @@ export default function ExpenseList() {
           return (
             <div
               key={expense._id}
-              className="bg-cream-50 border border-cream-200 rounded-xl px-5 py-4 flex items-center gap-4 hover:border-cream-300 transition-colors group"
+              className="bg-cream-50 border border-cream-200 rounded-xl px-4 sm:px-5 py-4 flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 hover:border-cream-300 transition-colors group"
             >
               {/* Color dot */}
               <div
@@ -91,10 +95,11 @@ export default function ExpenseList() {
                 {formatCurrency(expense.amount)}
               </span>
 
-              {/* Actions (visible on hover) */}
-              <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+              {/* Actions: always visible on touch screens; with a mouse, shown on hover or keyboard focus */}
+              <div className="flex gap-2 w-full sm:w-auto justify-end [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex-shrink-0">
                 <button
                   onClick={() => setEditExpense(expense)}
+                  aria-label={`Edit ${expense.title}`}
                   className="text-xs font-sans text-ink-light hover:text-ink border border-cream-300 rounded px-2.5 py-1 transition-colors"
                 >
                   Edit
@@ -102,6 +107,7 @@ export default function ExpenseList() {
                 <button
                   onClick={() => handleDelete(expense._id)}
                   disabled={deletingId === expense._id}
+                  aria-label={`Delete ${expense.title}`}
                   className="text-xs font-sans text-red-400 hover:text-red-600 border border-red-200 rounded px-2.5 py-1 transition-colors disabled:opacity-50"
                 >
                   {deletingId === expense._id ? "…" : "Delete"}

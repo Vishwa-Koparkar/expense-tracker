@@ -1,24 +1,16 @@
 import React from "react";
-import { useExpenses } from "../context/ExpenseContext";
+import { useExpenses, DEFAULT_FILTERS } from "../context/ExpenseContext";
 import { CATEGORIES } from "../utils/constants";
 
 export default function FilterBar() {
-  const { filters, setFilters, fetchExpenses, fetchStats } = useExpenses();
+  const { filters, setFilters } = useExpenses();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    const newFilters = { ...filters, [name]: value };
-    setFilters(newFilters);
-    fetchExpenses(newFilters);
-    fetchStats(newFilters);
+    setFilters({ ...filters, [name]: value });
   };
 
-  const clearFilters = () => {
-    const reset = { category: "All", startDate: "", endDate: "" };
-    setFilters(reset);
-    fetchExpenses(reset);
-    fetchStats(reset);
-  };
+  const clearFilters = () => setFilters(DEFAULT_FILTERS);
 
   const isFiltered =
     filters.category !== "All" || filters.startDate || filters.endDate;
@@ -30,10 +22,11 @@ export default function FilterBar() {
     <div className="flex flex-wrap items-center gap-3">
       {/* Category filter */}
       <div className="flex items-center gap-2">
-        <label className="text-xs text-ink-light font-sans uppercase tracking-widest">
+        <label htmlFor="filter-category" className="text-xs text-ink-light font-sans uppercase tracking-widest">
           Category
         </label>
         <select
+          id="filter-category"
           name="category"
           value={filters.category}
           onChange={handleChange}
@@ -48,11 +41,12 @@ export default function FilterBar() {
 
       {/* Date range */}
       <div className="flex items-center gap-2">
-        <label className="text-xs text-ink-light font-sans uppercase tracking-widest">
+        <label htmlFor="filter-from" className="text-xs text-ink-light font-sans uppercase tracking-widest">
           From
         </label>
         <input
           type="date"
+          id="filter-from"
           name="startDate"
           value={filters.startDate}
           onChange={handleChange}
@@ -61,11 +55,12 @@ export default function FilterBar() {
       </div>
 
       <div className="flex items-center gap-2">
-        <label className="text-xs text-ink-light font-sans uppercase tracking-widest">
+        <label htmlFor="filter-to" className="text-xs text-ink-light font-sans uppercase tracking-widest">
           To
         </label>
         <input
           type="date"
+          id="filter-to"
           name="endDate"
           value={filters.endDate}
           onChange={handleChange}

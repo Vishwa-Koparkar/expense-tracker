@@ -12,7 +12,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { useExpenses } from "../context/ExpenseContext";
-import { CATEGORY_COLORS, formatCurrency } from "../utils/constants";
+import { CATEGORY_COLORS, formatCurrency, formatAxisAmount } from "../utils/constants";
 
 const CustomTooltip = ({ active, payload }) => {
   if (active && payload && payload.length) {
@@ -107,7 +107,7 @@ export default function Charts() {
               tick={{ fontSize: 11, fill: "#6b6659", fontFamily: "DM Sans" }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`}
+              tickFormatter={formatAxisAmount}
             />
             <Tooltip content={<CustomTooltip />} cursor={{ fill: "#f5f0e4" }} />
             <Bar dataKey="total" radius={[4, 4, 0, 0]}>

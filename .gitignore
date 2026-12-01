@@ -2,10 +2,10 @@
 node_modules/
 */node_modules/
 
-# Environment variables — NEVER push this
+# Environment variables — NEVER push these (.env.example files are safe)
 .env
-.env.locals
-*/.env
+.env.*
+!.env.example
 
 # React build output
 frontend/build/

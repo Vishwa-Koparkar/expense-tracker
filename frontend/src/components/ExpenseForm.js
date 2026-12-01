@@ -1,18 +1,20 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
 import { useExpenses } from "../context/ExpenseContext";
-import { CATEGORIES } from "../utils/constants";
+import { CATEGORIES, todayString } from "../utils/constants";
 
-const emptyForm = {
+// A function, so the default date is "today" each time the form is opened
+const emptyForm = () => ({
   title: "",
   amount: "",
   category: "",
-  date: new Date().toISOString().split("T")[0],
+  date: todayString(),
   note: "",
-};
+});
 
 export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
   const { addExpense, updateExpense } = useExpenses();
   const [form, setForm] = useState(emptyForm);
+  const id = useId(); // links each label to its input
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -63,7 +65,7 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
     setSubmitting(false);
 
     if (result.success) {
-      setForm(emptyForm);
+      setForm(emptyForm());
       if (onSuccess) onSuccess();
       if (onClose) onClose();
     } else {
@@ -79,7 +81,7 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
     }`;
 
   return (
-    <div className="bg-cream-50 rounded-2xl border border-cream-200 p-8 max-w-lg mx-auto">
+    <div className="bg-cream-50 rounded-2xl border border-cream-200 p-5 sm:p-8 max-w-lg mx-auto">
       <h2 className="font-serif text-2xl text-ink-dark mb-1">
         {editExpense ? "Edit Expense" : "Log an Expense"}
       </h2>
@@ -90,11 +92,12 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
       <form onSubmit={handleSubmit} noValidate>
         {/* Title */}
         <div className="mb-5">
-          <label className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
+          <label htmlFor={`${id}-title`} className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
             Description
           </label>
           <input
             type="text"
+            id={`${id}-title`}
             name="title"
             value={form.title}
             onChange={handleChange}
@@ -105,13 +108,14 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
         </div>
 
         {/* Amount + Category row */}
-        <div className="grid grid-cols-2 gap-4 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
           <div>
-            <label className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
+            <label htmlFor={`${id}-amount`} className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
               Amount (₹)
             </label>
             <input
               type="number"
+              id={`${id}-amount`}
               name="amount"
               value={form.amount}
               onChange={handleChange}
@@ -123,10 +127,11 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
             {errors.amount && <p className="text-red-500 text-xs mt-1">{errors.amount}</p>}
           </div>
           <div>
-            <label className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
+            <label htmlFor={`${id}-category`} className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
               Category
             </label>
             <select
+              id={`${id}-category`}
               name="category"
               value={form.category}
               onChange={handleChange}
@@ -143,11 +148,12 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
 
         {/* Date */}
         <div className="mb-5">
-          <label className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
+          <label htmlFor={`${id}-date`} className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
             Date
           </label>
           <input
             type="date"
+            id={`${id}-date`}
             name="date"
             value={form.date}
             onChange={handleChange}
@@ -158,10 +164,11 @@ export default function ExpenseForm({ editExpense, onClose, onSuccess }) {
 
         {/* Note */}
         <div className="mb-7">
-          <label className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
+          <label htmlFor={`${id}-note`} className="block text-xs font-sans font-medium text-ink-light uppercase tracking-widest mb-2">
             Note <span className="normal-case tracking-normal font-light">(optional)</span>
           </label>
           <textarea
+            id={`${id}-note`}
             name="note"
             value={form.note}
             onChange={handleChange}

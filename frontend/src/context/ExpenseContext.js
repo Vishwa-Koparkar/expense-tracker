@@ -1,22 +1,18 @@
-import React, { createContext, useContext, useReducer, useCallback } from "react";
-import axios from "axios";
-
-const API_BASE = process.env.REACT_APP_API_URL || "";
-
-// Attach secret key to every request
-axios.defaults.headers.common["x-api-key"] = process.env.REACT_APP_API_SECRET;
+import React, { createContext, useContext, useReducer, useCallback, useRef } from "react";
+import api from "../utils/api";
 
 // ─── Initial State ────────────────────────────────────────────────────────────
+export const DEFAULT_FILTERS = { category: "All", startDate: "", endDate: "" };
+
+const emptyStats = { total: 0, count: 0, byCategory: [] };
+
 const initialState = {
   expenses: [],
-  stats: { total: 0, byCategory: [] },
+  stats: emptyStats,
   loading: false,
   error: null,
-  filters: {
-    category: "All",
-    startDate: "",
-    endDate: "",
-  },
+  statsError: null,
+  filters: DEFAULT_FILTERS,
 };
 
 // ─── Action Types ─────────────────────────────────────────────────────────────
@@ -25,51 +21,46 @@ const ACTIONS = {
   SET_ERROR: "SET_ERROR",
   SET_EXPENSES: "SET_EXPENSES",
   SET_STATS: "SET_STATS",
-  ADD_EXPENSE: "ADD_EXPENSE",
-  UPDATE_EXPENSE: "UPDATE_EXPENSE",
-  DELETE_EXPENSE: "DELETE_EXPENSE",
+  SET_STATS_ERROR: "SET_STATS_ERROR",
   SET_FILTERS: "SET_FILTERS",
 };
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
+// On errors the old data is cleared, so it isn't shown as if it matched the filters
 function expenseReducer(state, action) {
   switch (action.type) {
     case ACTIONS.SET_LOADING:
-      return { ...state, loading: action.payload, error: null };
+      return { ...state, loading: true, error: null };
 
     case ACTIONS.SET_ERROR:
-      return { ...state, loading: false, error: action.payload };
+      return { ...state, loading: false, error: action.payload, expenses: [] };
 
     case ACTIONS.SET_EXPENSES:
-      return { ...state, loading: false, expenses: action.payload };
+      return { ...state, loading: false, error: null, expenses: action.payload };
 
     case ACTIONS.SET_STATS:
-      return { ...state, stats: action.payload };
+      return { ...state, statsError: null, stats: action.payload };
 
-    case ACTIONS.ADD_EXPENSE:
-      return { ...state, expenses: [action.payload, ...state.expenses] };
-
-    case ACTIONS.UPDATE_EXPENSE:
-      return {
-        ...state,
-        expenses: state.expenses.map((e) =>
-          e._id === action.payload._id ? action.payload : e
-        ),
-      };
-
-    case ACTIONS.DELETE_EXPENSE:
-      return {
-        ...state,
-        expenses: state.expenses.filter((e) => e._id !== action.payload),
-      };
+    case ACTIONS.SET_STATS_ERROR:
+      return { ...state, statsError: action.payload, stats: emptyStats };
 
     case ACTIONS.SET_FILTERS:
-      return { ...state, filters: { ...state.filters, ...action.payload } };
+      return { ...state, filters: action.payload };
 
     default:
       return state;
   }
 }
+
+function toQuery({ category, startDate, endDate }) {
+  const params = {};
+  if (category && category !== "All") params.category = category;
+  if (startDate) params.startDate = startDate;
+  if (endDate) params.endDate = endDate;
+  return params;
+}
+
+const errorMessage = (err, fallback) => err.response?.data?.message || fallback;
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 const ExpenseContext = createContext();
@@ -77,83 +68,78 @@ const ExpenseContext = createContext();
 export function ExpenseProvider({ children }) {
   const [state, dispatch] = useReducer(expenseReducer, initialState);
 
-  // Fetch all expenses (with current filters)
-  const fetchExpenses = useCallback(async (filters = {}) => {
-    dispatch({ type: ACTIONS.SET_LOADING, payload: true });
-    try {
-      const params = new URLSearchParams();
-      if (filters.category && filters.category !== "All") params.append("category", filters.category);
-      if (filters.startDate) params.append("startDate", filters.startDate);
-      if (filters.endDate) params.append("endDate", filters.endDate);
+  // Always the latest filters, even inside requests that are still running
+  const filtersRef = useRef(DEFAULT_FILTERS);
+  // Only the newest request of each kind may update the screen
+  const latestList = useRef(0);
+  const latestStats = useRef(0);
 
-      const res = await axios.get(`${API_BASE}/api/expenses?${params.toString()}`);
+  // silent: reload without replacing the list with a spinner
+  const fetchExpenses = useCallback(async ({ silent = false } = {}) => {
+    const requestId = ++latestList.current;
+    if (!silent) dispatch({ type: ACTIONS.SET_LOADING });
+    try {
+      const res = await api.get("/api/expenses", { params: toQuery(filtersRef.current) });
+      if (requestId !== latestList.current) return;
       dispatch({ type: ACTIONS.SET_EXPENSES, payload: res.data.data });
     } catch (err) {
-      dispatch({ type: ACTIONS.SET_ERROR, payload: err.response?.data?.message || "Failed to fetch expenses" });
+      if (requestId !== latestList.current) return;
+      dispatch({ type: ACTIONS.SET_ERROR, payload: errorMessage(err, "Failed to fetch expenses") });
     }
   }, []);
 
-  // Fetch stats/summary
-  const fetchStats = useCallback(async (filters = {}) => {
+  const fetchStats = useCallback(async () => {
+    const requestId = ++latestStats.current;
     try {
-      const params = new URLSearchParams();
-      if (filters.startDate) params.append("startDate", filters.startDate);
-      if (filters.endDate) params.append("endDate", filters.endDate);
-
-      const res = await axios.get(`${API_BASE}/api/expenses/stats/summary?${params.toString()}`);
+      const res = await api.get("/api/expenses/stats/summary", { params: toQuery(filtersRef.current) });
+      if (requestId !== latestStats.current) return;
       dispatch({ type: ACTIONS.SET_STATS, payload: res.data.data });
     } catch (err) {
-      console.error("Failed to fetch stats:", err);
+      if (requestId !== latestStats.current) return;
+      dispatch({ type: ACTIONS.SET_STATS_ERROR, payload: errorMessage(err, "Failed to fetch totals") });
     }
   }, []);
 
-  // Add a new expense
-  const addExpense = useCallback(async (expenseData) => {
-    try {
-      const res = await axios.post(`${API_BASE}/api/expenses`, expenseData);
-      dispatch({ type: ACTIONS.ADD_EXPENSE, payload: res.data.data });
-      fetchStats(state.filters);
-      return { success: true };
-    } catch (err) {
-      return { success: false, message: err.response?.data?.message || "Failed to add expense" };
-    }
-  }, [fetchStats, state.filters]);
+  const refresh = useCallback(
+    (options) => Promise.all([fetchExpenses(options), fetchStats()]),
+    [fetchExpenses, fetchStats]
+  );
 
-  // Update an expense
-  const updateExpense = useCallback(async (id, expenseData) => {
-    try {
-      const res = await axios.put(`${API_BASE}/api/expenses/${id}`, expenseData);
-      dispatch({ type: ACTIONS.UPDATE_EXPENSE, payload: res.data.data });
-      fetchStats(state.filters);
-      return { success: true };
-    } catch (err) {
-      return { success: false, message: err.response?.data?.message || "Failed to update expense" };
-    }
-  }, [fetchStats, state.filters]);
-
-  // Delete an expense
-  const deleteExpense = useCallback(async (id) => {
-    try {
-      await axios.delete(`${API_BASE}/api/expenses/${id}`);
-      dispatch({ type: ACTIONS.DELETE_EXPENSE, payload: id });
-      fetchStats(state.filters);
-      return { success: true };
-    } catch (err) {
-      return { success: false, message: err.response?.data?.message || "Failed to delete expense" };
-    }
-  }, [fetchStats, state.filters]);
-
-  // Update filters
   const setFilters = useCallback((newFilters) => {
+    filtersRef.current = newFilters;
     dispatch({ type: ACTIONS.SET_FILTERS, payload: newFilters });
-  }, []);
+    refresh();
+  }, [refresh]);
+
+  // After any change, reload from the server so filters, sort order and totals stay right
+  const save = useCallback(async (request, fallback) => {
+    try {
+      await request();
+    } catch (err) {
+      return { success: false, message: errorMessage(err, fallback) };
+    }
+    await refresh({ silent: true });
+    return { success: true };
+  }, [refresh]);
+
+  const addExpense = useCallback(
+    (data) => save(() => api.post("/api/expenses", data), "Failed to add expense"),
+    [save]
+  );
+  const updateExpense = useCallback(
+    (id, data) => save(() => api.put(`/api/expenses/${id}`, data), "Failed to update expense"),
+    [save]
+  );
+  const deleteExpense = useCallback(
+    (id) => save(() => api.delete(`/api/expenses/${id}`), "Failed to delete expense"),
+    [save]
+  );
 
   return (
     <ExpenseContext.Provider
       value={{
         ...state,
-        fetchExpenses,
-        fetchStats,
+        refresh,
         addExpense,
         updateExpense,
         deleteExpense,

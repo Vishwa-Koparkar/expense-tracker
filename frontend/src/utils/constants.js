@@ -25,10 +25,30 @@ export const CATEGORY_COLORS = {
   "Other":           "#999087",
 };
 
-export const formatCurrency = (amount) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
+// Shows paise only when there are some: ₹250, ₹250.50
+export const formatCurrency = (amount) => {
+  const hasPaise = Math.round(amount * 100) % 100 !== 0;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  }).format(amount);
+};
 
+// Short labels for the chart axis: ₹500, ₹1.5k
+export const formatAxisAmount = (amount) =>
+  amount < 1000 ? `₹${amount}` : `₹${Number((amount / 1000).toFixed(1))}k`;
+
+// Today in the user's own time zone, as YYYY-MM-DD
+export const todayString = (now = new Date()) => {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+// Dates are stored as midnight UTC, so format in UTC to keep the same day
 export const formatDate = (dateString) => {
   const date = new Date(dateString);
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 };
